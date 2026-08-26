@@ -15,6 +15,14 @@ set -euo pipefail
 # Empty when already root (e.g. inside a container); 'sudo' otherwise.
 SUDO=$(command -v sudo || true)
 
+# The installer requires /usr/bin/podman to exist. GitHub's runner images are
+# documented to ship Podman, but that has proven unreliable (e.g.
+# actions/runner-images#14569) — install it explicitly rather than assume.
+if [ ! -x /usr/bin/podman ]; then
+  $SUDO apt-get update -y
+  $SUDO apt-get install -y podman
+fi
+
 # The UOS installer + extracted image together often exceed default runner free
 # space; reclaim space occupied by toolchains we don't need.
 $SUDO rm -rf \
