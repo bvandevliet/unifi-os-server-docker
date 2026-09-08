@@ -179,11 +179,12 @@ Runs as PID 1 before handing off to systemd; performs in order:
 | Volume symlinks | Maps 8 internal paths to `/unifi/<subdir>` via associative array; seeds target on first run |
 | UUID | Reads `UOS_UUID` env or auto-generates v5-style UUID; persists to `/unifi/data/uos_uuid` |
 | Architecture | Detects `amd64`/`arm64` via `dpkg`; writes `/usr/lib/platform` |
-| Version stamp | Writes `/usr/lib/version` from `UOS_SERVER_VERSION` env |
+| Version stamp | Writes `/usr/lib/app_model` (`UOSSERVER`), `/usr/lib/product_name`, and `/usr/lib/version` from `UOS_SERVER_VERSION` env; `ubnt-tools id` (used by `unifi-core`/`ulp-go`) reads `app_model`/`product_name` since 5.1.37, without them both services crash-loop |
 | Network alias | Creates `eth0` macvlan from `tap0` if eth0 absent (requires `NET_ADMIN` + `macvlan` module) |
 | Service dirs | `mkdir + chown` for nginx, mongodb, rabbitmq log dirs |
 | System IP | Upserts `system_ip=` in `/var/lib/unifi/system.properties` from `UOS_SYSTEM_IP` env |
-| Handoff | `exec /sbin/init` — systemd takes over as PID 1 |
+| Log forwarding | Background `tail -F` of internal service logs to fd 1 so `docker logs` shows them (journald doesn't run here); disable with `FORWARD_SERVICE_LOGS=0` |
+| Handoff | `exec /sbin/init`, systemd takes over as PID 1 |
 
 ---
 
@@ -355,11 +356,12 @@ Runs before systemd; performs in order:
 | Volume symlinks | Maps 8 internal paths to `/unifi/<subdir>` via associative array; seeds target on first run |
 | UUID | Reads `UOS_UUID` env or auto-generates v5-style UUID; persists to `/unifi/data/uos_uuid` |
 | Architecture | Detects `amd64`/`arm64` via `dpkg`; writes `/usr/lib/platform` |
-| Version stamp | Writes `/usr/lib/version` from `UOS_SERVER_VERSION` env |
+| Version stamp | Writes `/usr/lib/app_model` (`UOSSERVER`), `/usr/lib/product_name`, and `/usr/lib/version` from `UOS_SERVER_VERSION` env; `ubnt-tools id` (used by `unifi-core`/`ulp-go`) reads `app_model`/`product_name` since 5.1.37, without them both services crash-loop |
 | Network alias | Creates `eth0` macvlan from `tap0` if eth0 absent (requires `NET_ADMIN` + `macvlan` module) |
 | Service dirs | `mkdir + chown` for nginx, mongodb, rabbitmq log dirs |
 | System IP | Upserts `system_ip=` in `/var/lib/unifi/system.properties` from `UOS_SYSTEM_IP` env |
-| Handoff | `exec /sbin/init` — systemd takes over as PID 1 |
+| Log forwarding | Background `tail -F` of internal service logs to fd 1 so `docker logs` shows them (journald doesn't run here); disable with `FORWARD_SERVICE_LOGS=0` |
+| Handoff | `exec /sbin/init`, systemd takes over as PID 1 |
 
 ---
 
@@ -369,7 +371,7 @@ Systemd is PID 1. Missing any of these causes the container to appear up but
 run no services:
 
 ```yaml
-cgroup: host                          # cgroupns=host — systemd needs cgroup v2 access
+cgroup: host                          # cgroupns=host, systemd needs cgroup v2 access
 cap_add: [SYS_ADMIN, NET_ADMIN, ...]  # see compose.yaml for full list
 tmpfs:
   - /run:exec                         # without :exec, systemd unit activations fail
@@ -383,7 +385,7 @@ volumes:
 
 Host must use **cgroup v2**: `stat -fc %T /sys/fs/cgroup` → `cgroup2fs`.
 
-Do **not** use `privileged: true` — the explicit capability list in `compose.yaml` is sufficient and more secure.
+Do **not** use `privileged: true`, the explicit capability list in `compose.yaml` is sufficient and more secure.
 
 ---
 
@@ -402,7 +404,7 @@ Single Docker volume at `/unifi`:
 | `rabbitmq-ssl/` | `/etc/rabbitmq/ssl` | RabbitMQ TLS certificates |
 | `app/` | `/usr/lib/unifi` | UniFi application files |
 
-**Never mount this volume on two running containers simultaneously** — state will be corrupted.
+**Never mount this volume on two running containers simultaneously**, state will be corrupted.
 
 ---
 
@@ -412,6 +414,7 @@ Single Docker volume at `/unifi`:
 |---|---|---|
 | `UOS_SYSTEM_IP` | Yes | Hostname or IP reachable by UniFi devices for inform/adoption |
 | `UOS_UUID` | No | Fixed controller UUID; auto-generated and persisted on first start if absent |
+| `FORWARD_SERVICE_LOGS` | No | Set to `0` to disable tailing internal service logs to `docker logs` (default: enabled) |
 
 ---
 

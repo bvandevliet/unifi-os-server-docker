@@ -63,6 +63,13 @@ echo "FIRMWARE_PLATFORM=$FIRMWARE_PLATFORM"
 echo "$FIRMWARE_PLATFORM" > /usr/lib/platform
 
 # ── Version Stamp ─────────────────────────────────────────────────────────────
+# /sbin/ubnt-tools (used by unifi-core and ulp-go to resolve the board/console
+# identity via `ubnt-tools id`) reads the model from /usr/lib/app_model since
+# UOS Server 5.1.37. Without it, ubnt-tools returns an empty board identity and
+# unifi-core crash-loops with "Unsupported console model: ''" while ulp-go
+# panics with "no device info found".
+echo "UOSSERVER" > /usr/lib/app_model
+echo "UniFi OS Server" > /usr/lib/product_name
 echo "UOS_SERVER_VERSION=$UOS_SERVER_VERSION"
 echo "UOSSERVER.0000000.$UOS_SERVER_VERSION.0000000.000000.0000" > /usr/lib/version
 
@@ -108,6 +115,22 @@ if [ -n "${UOS_SYSTEM_IP:-}" ]; then
     else
         echo "system_ip=$UOS_SYSTEM_IP" >> "$SYSTEM_PROPERTIES"
     fi
+fi
+
+# ── Service Log Forwarding ────────────────────────────────────────────────────
+# systemd routes service stdout/stderr to journald, which does not run in this
+# container, so `docker logs` normally shows nothing after this point. This
+# background tail inherits the container's stdout (fd 1); once `exec /sbin/init`
+# replaces this shell, the tail process keeps writing to that same fd. `tail -F`
+# retries missing/rotated files, so it is safe to start before boot.
+# Disable by setting FORWARD_SERVICE_LOGS=0.
+if [ "${FORWARD_SERVICE_LOGS:-1}" != "0" ]; then
+    tail -F -n0 \
+        /var/log/postgresql/postgresql-14-main.log \
+        /var/log/mongodb/mongodb.log \
+        /usr/lib/unifi/logs/server.log \
+        /usr/lib/unifi/logs/unifi-core.log \
+        2>/dev/null &
 fi
 
 # ── Hand off to systemd ───────────────────────────────────────────────────────

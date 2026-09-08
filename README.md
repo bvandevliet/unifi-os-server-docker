@@ -87,7 +87,8 @@ docker run -d \
 | Variable | Required | Description |
 |---|---|---|
 | `UOS_SYSTEM_IP` | **Yes** | Hostname or IP reachable by UniFi devices for adoption |
-| `UOS_UUID` | No | Fixed controller UUID — auto-generated and persisted if not set |
+| `UOS_UUID` | No | Fixed controller UUID, auto-generated and persisted if not set |
+| `FORWARD_SERVICE_LOGS` | No | Set to `0` to stop tailing internal service logs into `docker logs` (default: enabled) |
 
 ---
 
