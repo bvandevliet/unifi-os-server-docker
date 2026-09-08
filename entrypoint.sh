@@ -7,7 +7,11 @@ set -euo pipefail
 
 # ── Volume Symlinks ───────────────────────────────────────────────────────────
 # Redirect internal paths to /unifi/<subdir> so all persistent state lives in
-# a single named volume. Existing content is seeded into the target on first run.
+# a single named volume. Each fresh container (not just the very first one)
+# starts with these paths as real directories baked into that image, since a
+# recreated container gets its own writable layer; the loop below merges any
+# new files from the image into the volume without touching what's already
+# persisted there.
 declare -A SYMLINK_MAP=(
     ["/data"]="/unifi/data"
     ["/var/lib/mongodb"]="/unifi/db"
@@ -16,14 +20,24 @@ declare -A SYMLINK_MAP=(
     ["/srv"]="/unifi/srv"
     ["/persistent"]="/unifi/persistent"
     ["/etc/rabbitmq/ssl"]="/unifi/rabbitmq-ssl"
-    ["/usr/lib/unifi"]="/unifi/app"
 )
+# NOTE: /usr/lib/unifi (the Network app's bin/lib/webapps) is deliberately NOT
+# persisted here. It's versioned application code bundled in the image, not
+# user state; its own data/run subdirs already point into /var/lib/unifi and
+# /data (both persisted above). Unlike the paths below, its files keep the
+# same names release over release (ace.jar stays ace.jar) while their content
+# changes, so the --no-clobber merge that protects real user data elsewhere
+# would instead freeze it at whichever version first landed in the volume.
 
 for ORIG in "${!SYMLINK_MAP[@]}"; do
     TARGET="${SYMLINK_MAP[$ORIG]}"
     mkdir -p "$TARGET"
 
-    # If the original path is a real directory (not yet a symlink), seed target.
+    # If the original path is still a real directory (this container's image
+    # layer, not yet redirected), merge it into the volume. --no-clobber is
+    # load-bearing: without it, every image upgrade would silently overwrite
+    # already-persisted user data (MongoDB files, system.properties, certs)
+    # with that image's fresh defaults.
     if [ -d "$ORIG" ] && [ ! -L "$ORIG" ]; then
         cp -a --no-clobber "$ORIG/." "$TARGET/" 2>/dev/null || true
         rm -rf "$ORIG"

@@ -124,7 +124,8 @@ The entrypoint maps internal paths to subdirectories via symlinks:
 | `srv/` | `/srv` | Served files |
 | `persistent/` | `/persistent` | Core UOS persistent state |
 | `rabbitmq-ssl/` | `/etc/rabbitmq/ssl` | RabbitMQ TLS certificates |
-| `app/` | `/usr/lib/unifi` | UniFi application files |
+
+`/usr/lib/unifi` (the Network app's own binaries) is intentionally left out of the volume, so it always comes fresh from the image; only its data lives in the volume, under `config/`.
 
 To use a bind mount instead of a named volume, replace `unifi_data:/unifi` with `/path/to/data:/unifi` and remove the `volumes:` section from `compose.yaml`.
 
@@ -233,7 +234,16 @@ If it prints `tmpfs`, your host uses cgroup v1 and the container will not start.
 
 Do not install the standalone UniFi Network `.deb` from ui.com inside the container. The Network application already ships inside the base image with full ucore integration. Installing over it removes the integration the setup wizard requires.
 
-### macvlan (optional — container on its own LAN IP)
+### UniFi Network version stuck on an old release
+
+Images built before this fix persisted `/usr/lib/unifi` (the Network app's own
+binaries) into the volume, seeding it once on first run and then never
+updating it, so the Network app version stayed frozen at whatever it was on
+first deploy no matter how many times the image itself was updated. Recreating
+the container with a current image resolves it: the leftover copy under the
+volume's `app/` subdirectory is unused and safe to delete at your convenience.
+
+### macvlan (optional, container on its own LAN IP)
 
 To give the container a dedicated IP on your LAN (no port mapping required):
 

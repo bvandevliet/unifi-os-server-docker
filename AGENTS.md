@@ -176,7 +176,7 @@ Runs as PID 1 before handing off to systemd; performs in order:
 
 | Step | Detail |
 |---|---|
-| Volume symlinks | Maps 8 internal paths to `/unifi/<subdir>` via associative array; seeds target on first run |
+| Volume symlinks | Maps 7 internal paths to `/unifi/<subdir>` via associative array; seeds target on first run. `/usr/lib/unifi` (Network app code) is deliberately excluded, see Common Pitfalls |
 | UUID | Reads `UOS_UUID` env or auto-generates v5-style UUID; persists to `/unifi/data/uos_uuid` |
 | Architecture | Detects `amd64`/`arm64` via `dpkg`; writes `/usr/lib/platform` |
 | Version stamp | Writes `/usr/lib/app_model` (`UOSSERVER`), `/usr/lib/product_name`, and `/usr/lib/version` from `UOS_SERVER_VERSION` env; `ubnt-tools id` (used by `unifi-core`/`ulp-go`) reads `app_model`/`product_name` since 5.1.37, without them both services crash-loop |
@@ -239,7 +239,6 @@ Single Docker volume at `/unifi`:
 | `srv/` | `/srv` | Served files |
 | `persistent/` | `/persistent` | Core UOS persistent state |
 | `rabbitmq-ssl/` | `/etc/rabbitmq/ssl` | RabbitMQ TLS certificates |
-| `app/` | `/usr/lib/unifi` | UniFi application files |
 
 **Never mount this volume on two running containers simultaneously** — state will be corrupted.
 
@@ -265,7 +264,8 @@ Single Docker volume at `/unifi`:
 - **`/sys/fs/cgroup` not `rw`** — Read-only cgroup causes cryptic service startup failures.
 - **cgroup v1 host** — Container will not start; cgroup v2 is mandatory.
 - **GUI tools (Portainer, etc.)** — Often strip `tmpfs` and `cgroupns` silently. Deploy via `docker compose` or plain `docker run`.
-- **Reinstalling UniFi Network** — The Network app ships inside the base image with ucore integration. Installing the standalone `.deb` from ui.com breaks the first-boot wizard with "unexpected error during setup".
+- **Reinstalling UniFi Network**: the Network app ships inside the base image with ucore integration. Installing the standalone `.deb` from ui.com breaks the first-boot wizard with "unexpected error during setup".
+- **`/usr/lib/unifi` must never be added back to `SYMLINK_MAP`**: it holds the Network app's versioned binaries (`bin/`, `lib/`, `webapps/`). Persisting it seeds those files once via `cp -a --no-clobber`, then permanently blocks every later image's newer files from landing, freezing the Network app version forever regardless of how many times `UOS_SERVER_VERSION` is bumped. Its `data`/`run` subdirs are themselves symlinks into `/var/lib/unifi` and `/data`, both already persisted separately, so nothing is lost by excluding it.
 - **Port 8080 mandatory** — Device communication/adoption fails without it. Port 11443 (→443) is the GUI. All other ports are optional.
 - **`macvlan` kernel module** — Needed for the `eth0`-from-`tap0` alias step. Load on the host: `modprobe macvlan`.
 
@@ -353,7 +353,7 @@ Runs before systemd; performs in order:
 
 | Step | Detail |
 |---|---|
-| Volume symlinks | Maps 8 internal paths to `/unifi/<subdir>` via associative array; seeds target on first run |
+| Volume symlinks | Maps 7 internal paths to `/unifi/<subdir>` via associative array; seeds target on first run. `/usr/lib/unifi` (Network app code) is deliberately excluded, see Common Pitfalls |
 | UUID | Reads `UOS_UUID` env or auto-generates v5-style UUID; persists to `/unifi/data/uos_uuid` |
 | Architecture | Detects `amd64`/`arm64` via `dpkg`; writes `/usr/lib/platform` |
 | Version stamp | Writes `/usr/lib/app_model` (`UOSSERVER`), `/usr/lib/product_name`, and `/usr/lib/version` from `UOS_SERVER_VERSION` env; `ubnt-tools id` (used by `unifi-core`/`ulp-go`) reads `app_model`/`product_name` since 5.1.37, without them both services crash-loop |
@@ -402,7 +402,6 @@ Single Docker volume at `/unifi`:
 | `srv/` | `/srv` | Served files |
 | `persistent/` | `/persistent` | Core UOS persistent state |
 | `rabbitmq-ssl/` | `/etc/rabbitmq/ssl` | RabbitMQ TLS certificates |
-| `app/` | `/usr/lib/unifi` | UniFi application files |
 
 **Never mount this volume on two running containers simultaneously**, state will be corrupted.
 
@@ -424,6 +423,7 @@ Single Docker volume at `/unifi`:
 - **`/sys/fs/cgroup` not `rw`** — Read-only cgroup causes cryptic service startup failures.
 - **cgroup v1 host** — Container will not start; cgroup v2 is mandatory.
 - **GUI tools (Portainer, etc.)** — Often strip `tmpfs` and `cgroupns` silently. Deploy via `docker compose` or plain `docker run`.
-- **Reinstalling UniFi Network** — The Network app ships inside the base image with ucore integration. Installing the standalone `.deb` from ui.com breaks the first-boot wizard with "unexpected error during setup".
+- **Reinstalling UniFi Network**: the Network app ships inside the base image with ucore integration. Installing the standalone `.deb` from ui.com breaks the first-boot wizard with "unexpected error during setup".
+- **`/usr/lib/unifi` must never be added back to `SYMLINK_MAP`**: it holds the Network app's versioned binaries (`bin/`, `lib/`, `webapps/`). Persisting it seeds those files once via `cp -a --no-clobber`, then permanently blocks every later image's newer files from landing, freezing the Network app version forever regardless of how many times `UOS_SERVER_VERSION` is bumped. Its `data`/`run` subdirs are themselves symlinks into `/var/lib/unifi` and `/data`, both already persisted separately, so nothing is lost by excluding it.
 - **Port 8080 mandatory** — Device communication/adoption fails without it. Port 11443 (→443) is the GUI. All other ports are optional.
 - **`macvlan` kernel module** — Needed for the `eth0`-from-`tap0` alias step. Load on the host: `modprobe macvlan`.
